@@ -1,0 +1,55 @@
+# Ghost C2 - Docker Compose
+# Container isolado para receber dados / Isolated container for receiving data
+
+services:
+  receiver:
+    build:
+      context: ./receiver
+      network: host
+    container_name: ghost-c2
+    restart: unless-stopped
+
+    ports:
+      - "8443:8443"
+
+    environment:
+      - API_KEY=${API_KEY:-TROQUE_ESTA_CHAVE}
+      - DASHBOARD_KEY=${DASHBOARD_KEY:-TROQUE_ESTA_SENHA}
+      - ADMIN_USER=${ADMIN_USER:-admin}
+      - ADMIN_PASS=${ADMIN_PASS:-gh0st}
+      - RATE_LIMIT_MAX=${RATE_LIMIT_MAX:-60}
+      - LOGIN_RATE_LIMIT=${LOGIN_RATE_LIMIT:-5}
+      - RATE_LIMIT_WINDOW=${RATE_LIMIT_WINDOW:-60}
+      - SESSION_SECRET=${SESSION_SECRET:-}
+      - DATA_DIR=/data/tokens
+      - PORT=8443
+
+    volumes:
+      - ghost-data:/data
+
+    # Hardening do container / Container hardening
+    read_only: true
+    tmpfs:
+      - /tmp:size=10M
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+    pids_limit: 30
+    networks:
+      - ghost-net
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8443/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  ghost-net:
+    driver: bridge
+
+volumes:
+  ghost-data:
+    driver: local

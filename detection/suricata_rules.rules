@@ -1,0 +1,114 @@
+# Ghost C2 - Suricata Detection Rules
+# Copie para / Copy to: /etc/suricata/rules/ghost-c2.rules
+# SID range: 9000100-9000199
+
+# Beaconing HTTP C2
+alert http $HOME_NET any -> any 8443 (
+  msg:"GHOST-C2 Cookie exfiltration via /api/report";
+  flow:established,to_server;
+  http.method; content:"POST";
+  http.uri; content:"/api/report";
+  http.header; content:"X-API-Key";
+  classtype:trojan-activity;
+  sid:9000100; rev:1;
+  metadata:mitre_attack_id T1041, mitre_attack_tactic exfiltration;
+)
+
+# Detect C2 beacon endpoint
+alert http $HOME_NET any -> any 8443 (
+  msg:"GHOST-C2 C2 beacon detected via /api/c2/beacon";
+  flow:established,to_server;
+  http.method; content:"POST";
+  http.uri; content:"/api/c2/beacon";
+  classtype:trojan-activity;
+  sid:9000101; rev:1;
+  metadata:mitre_attack_id T1071.001, mitre_attack_tactic command-and-control;
+)
+
+# Detect repeated beaconing (threshold: 5 in 60 seconds)
+alert http $HOME_NET any -> any 8443 (
+  msg:"GHOST-C2 High-frequency C2 beaconing (5+ in 60s)";
+  flow:established,to_server;
+  http.method; content:"POST";
+  http.uri; content:"/api/c2/beacon";
+  threshold:type threshold, track by_src, count 5, seconds 60;
+  classtype:trojan-activity;
+  sid:9000102; rev:1;
+  metadata:mitre_attack_id T1071.001, mitre_attack_tactic command-and-control;
+)
+
+# Detect large POST body (bulk cookie exfiltration)
+alert http $HOME_NET any -> any 8443 (
+  msg:"GHOST-C2 Large data exfiltration (>50KB POST)";
+  flow:established,to_server;
+  http.method; content:"POST";
+  http.uri; content:"/api/";
+  http.content_len; content:">"; content:"50000";
+  classtype:trojan-activity;
+  sid:9000103; rev:1;
+  metadata:mitre_attack_id T1041, mitre_attack_tactic exfiltration;
+)
+
+# Deteccao de payload JSON / JSON payload detection
+alert http $HOME_NET any -> any 8443 (
+  msg:"GHOST-C2 Stolen cookies in HTTP payload";
+  flow:established,to_server;
+  http.method; content:"POST";
+  http.request_body; content:"cookies"; content:"domain"; content:"httpOnly";
+  classtype:trojan-activity;
+  sid:9000110; rev:1;
+  metadata:mitre_attack_id T1539, mitre_attack_tactic credential-access;
+)
+
+# Detect WiFi passwords in payload
+alert http $HOME_NET any -> any 8443 (
+  msg:"GHOST-C2 WiFi passwords in HTTP payload";
+  flow:established,to_server;
+  http.method; content:"POST";
+  http.request_body; content:"wifi_passwords"; content:"ssid"; content:"password";
+  classtype:trojan-activity;
+  sid:9000111; rev:1;
+  metadata:mitre_attack_id T1552.001, mitre_attack_tactic credential-access;
+)
+
+# Detect system info exfiltration
+alert http $HOME_NET any -> any 8443 (
+  msg:"GHOST-C2 System info exfiltration";
+  flow:established,to_server;
+  http.method; content:"POST";
+  http.request_body; content:"sysinfo_"; content:"hostname"; content:"antivirus";
+  classtype:trojan-activity;
+  sid:9000112; rev:1;
+  metadata:mitre_attack_id T1082, mitre_attack_tactic discovery;
+)
+
+# Detect saved browser passwords in payload
+alert http $HOME_NET any -> any 8443 (
+  msg:"GHOST-C2 Browser passwords in HTTP payload";
+  flow:established,to_server;
+  http.method; content:"POST";
+  http.request_body; content:"saved_passwords"; content:"username";
+  classtype:trojan-activity;
+  sid:9000113; rev:1;
+  metadata:mitre_attack_id T1555.003, mitre_attack_tactic credential-access;
+)
+
+# Padroes suspeitos genericos / Generic suspicious patterns
+alert tcp $HOME_NET any -> any 8443 (
+  msg:"GHOST-C2 Non-standard connection to port 8443";
+  flow:established,to_server;
+  classtype:misc-activity;
+  sid:9000120; rev:1;
+  metadata:mitre_attack_id T1071, mitre_attack_tactic command-and-control;
+)
+
+# Detect device_id in beacon (reverse shell registration)
+alert http $HOME_NET any -> any 8443 (
+  msg:"GHOST-C2 Reverse shell agent registration";
+  flow:established,to_server;
+  http.method; content:"POST";
+  http.request_body; content:"device_id"; content:"Agent connected";
+  classtype:trojan-activity;
+  sid:9000130; rev:1;
+  metadata:mitre_attack_id T1059, mitre_attack_tactic execution;
+)

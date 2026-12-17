@@ -1,0 +1,299 @@
+<!-- Ghost C2 - Wazuh Detection Rules
+     Copie para / Copy to: /var/ossec/etc/rules/local_rules.xml
+     Rule IDs: 100100-100199 -->
+
+<group name="ghost_c2,">
+
+  <!-- USB / BadUSB -->
+  <rule id="100100" level="5">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.deviceDescription">HID</field>
+    <description>USB HID device connected - potential BadUSB. Device: $(win.eventdata.deviceDescription)</description>
+    <options>no_full_log</options>
+    <group>ghost_c2,usb,badusb,</group>
+  </rule>
+
+  <!-- New USB storage device mounted -->
+  <rule id="100101" level="3">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.deviceDescription" type="pcre2">(?i)mass.storage|removable|usb.drive</field>
+    <description>USB storage device mounted: $(win.eventdata.deviceDescription)</description>
+    <group>ghost_c2,usb,</group>
+  </rule>
+
+  <!-- PowerShell suspeito / Suspicious PowerShell -->
+  <rule id="100110" level="12">
+    <if_sid>92000</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)powershell.*-W(indowStyle)?\s*(Hidden|H).*-E(xecutionPolicy|P)\s*Bypass</field>
+    <description>ALERT: PowerShell running hidden with execution policy bypass! Command: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1059.001</id>
+      <id>T1564.003</id>
+    </mitre>
+    <group>ghost_c2,powershell,execution,</group>
+  </rule>
+
+  <!-- PowerShell encoding/obfuscation indicators -->
+  <rule id="100111" level="10">
+    <if_sid>92000</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)powershell.*(-enc|-EncodedCommand|-e )</field>
+    <description>PowerShell with encoded command detected: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1059.001</id>
+      <id>T1027</id>
+    </mitre>
+    <group>ghost_c2,powershell,obfuscation,</group>
+  </rule>
+
+  <!-- PowerShell spawned by cmd.exe (typical BadUSB chain) -->
+  <rule id="100112" level="8">
+    <if_sid>92000</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)cmd\.exe</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)powershell\.exe</field>
+    <description>PowerShell spawned by cmd.exe - potential attack chain. Parent: $(win.eventdata.parentImage)</description>
+    <mitre>
+      <id>T1059.001</id>
+    </mitre>
+    <group>ghost_c2,powershell,</group>
+  </rule>
+
+  <!-- Windows Defender -->
+  <rule id="100120" level="14">
+    <if_sid>92000</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)Add-MpPreference.*-Exclusion(Path|Process|Extension)</field>
+    <description>CRITICAL: Windows Defender exclusion added! Command: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+    <group>ghost_c2,defense_evasion,defender,</group>
+  </rule>
+
+  <!-- Defender real-time protection disabled -->
+  <rule id="100121" level="15">
+    <if_sid>92000</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)Set-MpPreference.*-DisableRealtimeMonitoring.*\$true</field>
+    <description>CRITICAL: Windows Defender real-time protection DISABLED!</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+    <group>ghost_c2,defense_evasion,defender,</group>
+  </rule>
+
+  <!-- Windows Defender exclusion via registry -->
+  <rule id="100122" level="14">
+    <if_sid>61600</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)Windows Defender.*Exclusions</field>
+    <description>Defender exclusion modified via registry: $(win.eventdata.targetObject)</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+    <group>ghost_c2,defense_evasion,</group>
+  </rule>
+
+  <!-- Persistencia / Persistence -->
+  <rule id="100130" level="10">
+    <if_sid>92000</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)schtasks\s*/create.*\.py</field>
+    <description>Scheduled task created for Python script persistence! Command: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1053.005</id>
+    </mitre>
+    <group>ghost_c2,persistence,</group>
+  </rule>
+
+  <!-- Suspicious file in AppData SystemService directory -->
+  <rule id="100131" level="8">
+    <if_sid>61600</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)AppData.*SystemService.*\.py</field>
+    <description>Suspicious Python file created in hidden AppData location: $(win.eventdata.targetFilename)</description>
+    <mitre>
+      <id>T1547.001</id>
+    </mitre>
+    <group>ghost_c2,persistence,</group>
+  </rule>
+
+  <!-- Registry Run key modification -->
+  <rule id="100132" level="10">
+    <if_sid>61600</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\CurrentVersion\\Run\\</field>
+    <field name="win.eventdata.details" type="pcre2">(?i)\.py</field>
+    <description>Registry Run key persistence with Python script: $(win.eventdata.targetObject)</description>
+    <mitre>
+      <id>T1547.001</id>
+    </mitre>
+    <group>ghost_c2,persistence,</group>
+  </rule>
+
+  <!-- Acesso a credenciais / Credential Access -->
+  <rule id="100140" level="10">
+    <if_sid>61600</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)Chrome.*User Data.*(Cookies|Login Data|History)</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)chrome\.exe</field>
+    <description>Chrome credential file accessed by non-browser process: $(win.eventdata.image) → $(win.eventdata.targetFilename)</description>
+    <mitre>
+      <id>T1539</id>
+      <id>T1555.003</id>
+    </mitre>
+    <group>ghost_c2,credential_access,</group>
+  </rule>
+
+  <!-- WiFi password extraction via netsh -->
+  <rule id="100141" level="8">
+    <if_sid>92000</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)netsh\s+wlan\s+show\s+profile.*key=clear</field>
+    <description>WiFi password extraction via netsh detected! Command: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1040</id>
+      <id>T1552.001</id>
+    </mitre>
+    <group>ghost_c2,credential_access,wifi,</group>
+  </rule>
+
+  <!-- DPAPI master key access -->
+  <rule id="100142" level="8">
+    <if_sid>61600</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)Chrome.*Local State</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)chrome\.exe</field>
+    <description>Chrome Local State (encryption key) accessed by: $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1555.003</id>
+    </mitre>
+    <group>ghost_c2,credential_access,</group>
+  </rule>
+
+  <!-- C2 Beaconing / Exfiltracao -->
+  <rule id="100150" level="10">
+    <if_sid>92000</if_sid>
+    <field name="win.eventdata.destinationPort" type="pcre2">^8443$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)python</field>
+    <description>Python process making HTTP connection to port 8443 - potential C2 exfiltration! Dest: $(win.eventdata.destinationIp):$(win.eventdata.destinationPort)</description>
+    <mitre>
+      <id>T1071.001</id>
+      <id>T1041</id>
+    </mitre>
+    <group>ghost_c2,c2,exfiltration,</group>
+  </rule>
+
+  <!-- Repeated connections (beaconing pattern) -->
+  <rule id="100151" level="12" frequency="5" timeframe="60">
+    <if_matched_sid>100150</if_matched_sid>
+    <description>ALERT: C2 beaconing detected! Multiple HTTP connections from Python to port 8443 within 60 seconds</description>
+    <mitre>
+      <id>T1071.001</id>
+      <id>T1573</id>
+    </mitre>
+    <group>ghost_c2,c2,beaconing,</group>
+  </rule>
+
+  <!-- Outbound connection to internal network from suspicious process -->
+  <rule id="100152" level="8">
+    <if_sid>92000</if_sid>
+    <field name="win.eventdata.destinationIp" type="pcre2">^192\.168\.</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)python</field>
+    <field name="win.eventdata.destinationPort" type="pcre2" negate="yes">^(80|443)$</field>
+    <description>Python connecting to internal host on unusual port: $(win.eventdata.destinationIp):$(win.eventdata.destinationPort)</description>
+    <mitre>
+      <id>T1071.001</id>
+    </mitre>
+    <group>ghost_c2,c2,lateral_movement,</group>
+  </rule>
+
+  <!-- Reverse Shell -->
+  <rule id="100160" level="13">
+    <if_sid>92000</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)python</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)(cmd\.exe|powershell\.exe)</field>
+    <description>ALERT: Shell spawned by Python process - potential reverse shell! Parent: $(win.eventdata.parentImage) Child: $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1059</id>
+      <id>T1059.003</id>
+    </mitre>
+    <group>ghost_c2,reverse_shell,execution,</group>
+  </rule>
+
+  <!-- Multiple shell commands from Python parent -->
+  <rule id="100161" level="14" frequency="3" timeframe="30">
+    <if_matched_sid>100160</if_matched_sid>
+    <description>CRITICAL: Multiple shells spawned by Python - active reverse shell session!</description>
+    <mitre>
+      <id>T1059</id>
+    </mitre>
+    <group>ghost_c2,reverse_shell,</group>
+  </rule>
+
+  <!-- SSH / Acesso nao autorizado -->
+  <rule id="100170" level="8">
+    <if_sid>5715</if_sid>
+    <srcip type="pcre2" negate="yes">^(192\.168\.0\.(1|200|205)|127\.0\.0\.1)$</srcip>
+    <description>SSH login from unauthorized IP: $(srcip). Only management IPs should SSH.</description>
+    <mitre>
+      <id>T1021.004</id>
+    </mitre>
+    <group>ghost_c2,ssh,unauthorized_access,</group>
+  </rule>
+
+  <!-- SSH brute force attempt -->
+  <rule id="100171" level="12" frequency="5" timeframe="120">
+    <if_matched_sid>5716</if_matched_sid>
+    <description>SSH brute force detected: 5+ failed attempts in 2 minutes from $(srcip)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>ghost_c2,ssh,brute_force,</group>
+  </rule>
+
+  <!-- SSH connection at unusual hours (outside 8am-10pm) -->
+  <rule id="100172" level="6">
+    <if_sid>5715</if_sid>
+    <time>12:00am - 7:59am</time>
+    <description>SSH login during unusual hours from $(srcip)</description>
+    <group>ghost_c2,ssh,anomaly,</group>
+  </rule>
+
+  <!-- Integracao Suricata / Suricata Integration -->
+  <rule id="100180" level="10">
+    <if_sid>86600</if_sid>
+    <field name="alert.signature" type="pcre2">(?i)(c2|command.and.control|beacon|exfiltrat)</field>
+    <description>Suricata detected C2 traffic: $(alert.signature)</description>
+    <mitre>
+      <id>T1071</id>
+    </mitre>
+    <group>ghost_c2,suricata,c2,</group>
+  </rule>
+
+  <!-- Suricata alert for data exfiltration -->
+  <rule id="100181" level="12">
+    <if_sid>86600</if_sid>
+    <field name="alert.signature" type="pcre2">(?i)(data.leak|exfiltrat|stolen|cookie|credential)</field>
+    <description>Suricata detected data exfiltration: $(alert.signature)</description>
+    <mitre>
+      <id>T1041</id>
+    </mitre>
+    <group>ghost_c2,suricata,exfiltration,</group>
+  </rule>
+
+  <!-- Correlacao / Correlation Rules -->
+  <rule id="100190" level="15" frequency="2" timeframe="300">
+    <if_matched_group>ghost_c2,usb</if_matched_group>
+    <if_matched_group>ghost_c2,powershell</if_matched_group>
+    <description>CRITICAL ALERT: BadUSB attack chain detected! USB device insertion followed by suspicious PowerShell execution.</description>
+    <mitre>
+      <id>T1091</id>
+      <id>T1059.001</id>
+    </mitre>
+    <group>ghost_c2,attack_chain,critical,</group>
+  </rule>
+
+  <!-- Defender tamper + credential access = active attack -->
+  <rule id="100191" level="15" frequency="2" timeframe="300">
+    <if_matched_group>ghost_c2,defense_evasion</if_matched_group>
+    <if_matched_group>ghost_c2,credential_access</if_matched_group>
+    <description>CRITICAL: Defense evasion followed by credential access - active data theft attack!</description>
+    <mitre>
+      <id>T1562.001</id>
+      <id>T1555.003</id>
+    </mitre>
+    <group>ghost_c2,attack_chain,critical,</group>
+  </rule>
+
+</group>
